@@ -1,0 +1,40 @@
+#!/bin/bash
+
+source ../settings/scripts/_common.sh
+source /usr/share/yunohost/helpers
+
+#=================================================
+ynh_script_progression "Restoring the app main directory..."
+
+ynh_restore "$install_dir"
+chown -R "$app:www-data" "$install_dir"
+chmod -R o-rwx "$install_dir"
+
+ynh_restore "/var/log/$app/"
+_wop_log_dir
+
+#=================================================
+ynh_script_progression "Reinstalling Node.js..."
+
+ynh_nodejs_install
+
+#=================================================
+ynh_script_progression "Restoring system configurations related to $app..."
+
+ynh_restore "/etc/nginx/conf.d/$domain.d/$app.conf"
+
+ynh_restore "/etc/systemd/system/$app.service"
+systemctl enable "$app.service" --quiet
+yunohost service add "$app" --description="Wahrheit oder Pflicht 18+" --log="/var/log/$app/$app.log"
+
+ynh_restore "/etc/logrotate.d/$app"
+
+#=================================================
+ynh_script_progression "Reloading NGINX web server and $app's service..."
+
+ynh_systemctl --service="$app" --action="start" --wait_until="listening on" --log_path="/var/log/$app/$app.log"
+
+ynh_systemctl --service=nginx --action=reload
+
+#=================================================
+ynh_script_progression "Restoration completed for $app"

@@ -1,0 +1,13 @@
+{
+  "name": "wahrheit-oder-pflicht-mp",
+  "version": "0.1.0",
+  "description": "Wahrheit oder Pflicht 18+ – Multiplayer-Prototyp mit Raum-Code und anonymer Zustimmung",
+  "main": "server.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/smoke.js"
+  }
+}

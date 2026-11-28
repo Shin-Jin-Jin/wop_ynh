@@ -1,0 +1,48 @@
+#:schema https://raw.githubusercontent.com/YunoHost/apps/master/schemas/manifest.v2.schema.json
+
+packaging_format = 2
+
+id = "wop"
+name = "Wahrheit oder Pflicht"
+description.en = "Truth or dare for adults on several phones, with anonymous consent per level"
+description.de = "Wahrheit oder Pflicht 18+ auf mehreren Handys, mit anonymer Zustimmung pro Level"
+
+version = "0.1.0~ynh1"
+
+maintainers = ["Shin_Jin_Jin"]
+
+[upstream]
+license = "proprietary"
+
+[integration]
+yunohost = ">= 12.0"
+helpers_version = "2.1"
+architectures = "all"
+multi_instance = true
+ldap = "not_relevant"
+sso = "not_relevant"
+disk = "50M"
+ram.build = "50M"
+ram.runtime = "80M"
+
+[install]
+    # Kein "path": die App braucht eine eigene (Sub-)Domain
+    [install.domain]
+    type = "domain"
+
+    [install.init_main_permission]
+    help.de = "„Besucher“ lassen, damit Mitspieler ohne YunoHost-Konto beitreten können."
+    help.en = "Keep 'visitors' so players can join without a YunoHost account."
+    type = "group"
+    default = "visitors"
+
+[resources]
+    [resources.system_user]
+
+    [resources.install_dir]
+
+    [resources.permissions]
+    main.url = "/"
+
+    [resources.ports]
+    main.default = 8095
