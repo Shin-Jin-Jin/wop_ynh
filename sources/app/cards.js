@@ -17,4 +17,18 @@ d:['Zieh ein Kleidungsstück aus (Schmuck und Socken zählen nicht).','Küss {p}
 t:['Erzähl von der heißesten Nacht deines Lebens – mit Details.','Was willst du im Bett unbedingt mal ausprobieren?','Dreier: schon gemacht, drüber nachgedacht oder niemals?','Mit wie vielen Leuten hattest du bisher Sex?','Was ist das Versauteste, das du je gemacht hast?','Wen aus der Runde würdest du heute mit nach Hause nehmen – und was würde dann passieren?','Was ist deine geheimste Fantasie, ganz ehrlich?','Wo bist du am empfindlichsten – und was macht dich dort verrückt?','Dominant oder devot – und woran merkt man das bei dir?','Was war der verrückteste Ort, an dem du Sex hattest?','Wurdest du schon mal beim Sex erwischt?','Was müsste {p} tun, damit du heute schwach wirst?','Welches Sexspielzeug würdest du gern mal ausprobieren?','Hast du schon mal Rollenspiele gemacht? Welche Rolle hattest du?','Was ist das Lauteste, das du je im Bett warst – und warum?'],
 d:['Zieh dich bis auf die Unterwäsche aus und spiel so weiter.','Mach 20 Sekunden mit {p} rum.','Lass dir die Augen verbinden: {p} küsst dich an fünf Stellen, die {p} aussucht.','Lapdance für {p} – einen ganzen Song lang.','{p} zieht dir ein Kleidungsstück aus – nur mit den Zähnen.','Flüster {p} ins Ohr, was du heute Nacht mit ihr oder ihm machen würdest – mit allen Details.','Leg dich oben ohne hin: {p} nimmt einen Body Shot von deinem Bauch.','Geh mit {p} sieben Minuten in einen anderen Raum. Was dort passiert, bleibt dort.','Küss {p} vom Hals abwärts bis zum Bauchnabel.','Zieh {p} das Oberteil aus und küss die Schultern.','Massiere {p} drei Minuten oben ohne – mit Öl, wenn vorhanden.','Zeig an {p}, wo du am liebsten geküsst wirst.','Setz dich auf {p} und küss sie oder ihn, bis die Runde „Stopp“ ruft.','Lass dir von {p} locker die Hände fesseln (Schal oder Gürtel) – bis zu deinem nächsten Zug.','Leck Sahne von einer Stelle, die {p} aussucht – Unterwäsche bleibt an.']}
 ];
-module.exports=LV;
+// Finale: Gruppenaufgaben zum Schluss. Gezogen wird aus dem hoechsten Level, das die Runde erreicht hat.
+const FINALE=[
+{lv:1,text:'Gruppenfoto: Alle machen ihre albernste Pose.'},
+{lv:1,text:'Reihum: Welche Karte war heute die beste – und warum?'},
+{lv:1,text:'Alle stoßen an. Wer zuletzt anstößt, holt die nächste Runde Snacks.'},
+{lv:2,text:'Reihum verrät jeder ein Geheimnis, das heute noch nicht rausgekommen ist.'},
+{lv:2,text:'Jeder macht der Person links ein ehrliches Kompliment.'},
+{lv:3,text:'Alle stimmen ab, wer heute am meisten geflirtet hat. Diese Person bekommt von allen ein Kompliment.'},
+{lv:3,text:'Jeder gibt der Person rechts einen Kuss auf die Wange.'},
+{lv:4,text:'Alle ziehen gleichzeitig ein Kleidungsstück aus.'},
+{lv:4,text:'Jeder küsst die Person rechts auf den Hals.'},
+{lv:5,text:'Alle ziehen sich bis auf die Unterwäsche aus – ein letzter Tanz zusammen.'},
+{lv:5,text:'Jeder flüstert der Person rechts ins Ohr, was er heute Nacht noch vorhat.'}
+];
+module.exports={LV,FINALE};

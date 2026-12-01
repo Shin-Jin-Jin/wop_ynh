@@ -37,6 +37,34 @@ Bei jeder neuen Version die `version` in `manifest.toml` hochzählen (z. B. `0.1
 
 Backups laufen wie bei jeder YunoHost-App mit (`yunohost backup create --apps wop`). Spielstände werden nicht gespeichert, Räume leben nur im Arbeitsspeicher.
 
+## Eigene Level, Karten und Finale
+
+In der Lobby kann der Master unter „Eigene Level, Karten & Finale“ eine JSON-Datei hochladen oder eine Liste einfügen. Möglich sind bis zu 20 eigene Level, zusammen mit den 5 Standard-Leveln also 25. Mit „Als JSON sichern“ lädst du dir den übernommenen Stand wieder herunter. „Vorlage mit allen Karten“ enthält zusätzlich alle Standardkarten zum Bearbeiten. Doppelte Standardkarten werden beim Hochladen ignoriert.
+
+Ein Beispiel liegt in [`beispiel-karten.json`](beispiel-karten.json):
+
+```json
+{
+  "format": "wop-karten",
+  "version": 1,
+  "levels": [ { "nr": 6, "name": "Intensiv", "farbe": "#7b2cbf" } ],
+  "karten": [
+    { "level": 6, "typ": "W", "text": "Eine Frage" },
+    { "level": 6, "typ": "P", "text": "Eine Aufgabe mit {p}" }
+  ],
+  "finale": [ { "level": 6, "text": "Finale für alle" } ]
+}
+```
+
+- `typ`: `W` für Wahrheit, `P` für Pflicht
+- `{p}` wird durch eine zweite Person ersetzt, die vorher gefragt wird
+- `farbe` ist optional, sonst wird eine Farbe vergeben
+- Als Zeilenliste geht dasselbe so: `L|6|Name`, `6|P|Text`, `3|W|Text`, `F|6|Finale-Text`
+
+### Finale
+
+Das Finale ist eine Aufgabe für alle zusammen und beendet das Spiel. Der Master startet es per Hand oder stellt ein, dass es nach 3, 5, 8, 10 oder 15 Runden automatisch kommt. Gezogen wird eine Finale-Karte aus dem höchsten Level, das die Runde gemeinsam erreicht hat. Senkt jemand im Finale seine Grenze, wird die Karte passend ausgetauscht. Wer nicht mitmachen will, setzt aus.
+
 ## Wenn etwas schiefgeht
 
 ```bash

@@ -7,7 +7,7 @@ name = "Wahrheit oder Pflicht"
 description.en = "Truth or dare for adults on several phones, with anonymous consent per level"
 description.de = "Wahrheit oder Pflicht 18+ auf mehreren Handys, mit anonymer Zustimmung pro Level"
 
-version = "0.1.0~ynh1"
+version = "0.2.0~ynh1"
 
 maintainers = ["Shin_Jin_Jin"]
 

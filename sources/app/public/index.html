@@ -65,6 +65,10 @@ select option{background:#3b0a17}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-bottom:1px solid var(--line)}
 .opt select{width:auto;min-width:130px}
 .opt input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--acc)}
+.file{display:inline-flex;align-items:center;margin:0 0 8px}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.two{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fin h2{font-size:clamp(40px,12vw,64px);margin:6px 0 4px}
 .io summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:700}
 .heat{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:6px}
 .heat button{height:44px;border:0;border-radius:10px;background:var(--fill);font-weight:800;font-size:16px;color:var(--ink)}
@@ -166,11 +170,15 @@ select option{background:#3b0a17}
       <label class="opt"><span>Alle nochmal fragen ab</span><select id="sGate"></select></label>
       <label class="opt"><span>Auto-Level auch in eigene Level</span><input type="checkbox" id="sAutoX"></label>
       <label class="opt"><span>Joker pro Person</span><select id="sJok"><option>0</option><option>1</option><option>2</option><option>3</option><option>5</option></select></label>
+      <label class="opt"><span>Finale</span><select id="sFin"><option value="0">nur per Hand</option><option value="3">nach 3 Runden</option><option value="5">nach 5 Runden</option><option value="8">nach 8 Runden</option><option value="10">nach 10 Runden</option><option value="15">nach 15 Runden</option></select></label>
       <details class="io">
-        <summary>Eigene Level &amp; Karten</summary>
-        <p class="hint" style="margin:0 0 8px">Füg die Liste aus dem Einzelspiel ein (Menü → „Meine Liste kopieren“). Format pro Zeile: <b>L|6|Name</b> für ein eigenes Level, <b>6|P|Text</b> oder <b>3|W|Text</b> für Karten. {p} wird durch eine zweite Person ersetzt, die vorher gefragt wird.</p>
-        <textarea id="sImp" placeholder="L|6|Intensiv&#10;6|P|Küss {p} …"></textarea>
+        <summary>Eigene Level, Karten &amp; Finale</summary>
+        <p class="hint" style="margin:0 0 10px">JSON-Datei hochladen oder eine Liste einfügen – bis zu 20 eigene Level (zusammen 25). Zeilenformat: <b>L|6|Name</b> für ein Level, <b>6|P|Text</b> oder <b>3|W|Text</b> für Karten, <b>F|4|Text</b> für eine Finale-Karte. {p} wird durch eine zweite Person ersetzt, die vorher gefragt wird.</p>
+        <label class="btn ghost file">JSON-Datei hochladen<input type="file" id="sFile" accept=".json,application/json,.txt,text/plain" hidden></label>
+        <textarea id="sImp" placeholder="L|6|Intensiv&#10;6|P|Küss {p} …&#10;F|6|Finale für alle …"></textarea>
         <button class="btn" data-act="import" style="margin-top:8px">Übernehmen</button>
+        <p class="hint">Sichern speichert, was zuletzt übernommen wurde.</p>
+        <div class="two"><a class="btn ghost sm" id="exOwn" download="wop-karten.json">Als JSON sichern</a><a class="btn ghost sm" id="exAll" download="wop-karten-vorlage.json">Vorlage mit allen Karten</a></div>
       </details>
       <button class="go" data-act="start" id="bStart" style="margin-top:20px">Spiel starten</button>
       <p class="hint" id="startHint"></p>
@@ -199,15 +207,29 @@ select option{background:#3b0a17}
     <div class="pl" id="gOrder"></div>
     <div class="tools">
       <button class="stop" data-act="stop" id="bStop">Stopp · Grenze ändern</button>
+      <button class="btn ghost sm" data-act="finale" id="bFin" data-confirm="Finale starten?" hidden>Finale starten</button>
       <button class="btn ghost sm" data-act="skip" id="bSkip" hidden>Zug überspringen</button>
       <button class="btn ghost sm" data-act="end" id="bEnd" data-confirm="Wirklich beenden?" hidden>Spiel beenden</button>
       <button class="btn ghost sm" data-act="leave" id="bLeaveG" data-confirm="Wirklich verlassen?" hidden>Raum verlassen</button>
     </div>
   </section>
 
+  <section id="vFinale" class="fin" hidden>
+    <h2>Finale</h2>
+    <p class="sub">Zum Abschluss eine Aufgabe für alle zusammen.</p>
+    <div class="deck"><div class="card" id="fCard"><span class="corner tl fcn"></span><span class="corner br fcn"></span><p class="kind" id="fKind"></p><p class="q" id="fQ" aria-live="polite"></p></div></div>
+    <p class="hint">Wer nicht will, setzt aus – ohne Begründung.</p>
+    <div class="tools">
+      <button class="go" data-act="end" id="bFinEnd" hidden>Spiel beenden</button>
+      <button class="btn ghost sm" data-act="refinale" id="bRefin" hidden>Andere Finale-Karte</button>
+      <button class="stop" data-act="stop" id="bStopF">Stopp · Grenze ändern</button>
+    </div>
+  </section>
+
   <section id="vEnd" hidden>
     <h2>Spiel vorbei</h2>
     <p class="sub" id="eWhy"></p>
+    <p class="hint" id="eFin" style="margin:-8px 0 18px"></p>
     <button class="go" data-act="lobby" id="bLobby">Neue Runde</button>
     <button class="go alt" data-act="leave" data-confirm="Wirklich verlassen?" style="margin-top:10px">Raum verlassen</button>
   </section>
@@ -230,12 +252,12 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#888888';
 const TN={t:'Wahrheit',d:'Pflicht'};
-let ses=null,S=null,es=null,lastNotice=0,lastCard='',impInit=false,qrFor='';
+let ses=null,S=null,es=null,lastNotice=0,lastCard='',lastFin='',impInit=false,qrFor='';
 try{ses=JSON.parse(localStorage.getItem('wopmp')||'null')}catch(e){}
 const store=()=>{try{ses?localStorage.setItem('wopmp',JSON.stringify(ses)):localStorage.removeItem('wopmp')}catch(e){}};
 let tt;
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3200)};
-const view=v=>['vStart','vLobby','vGame','vEnd'].forEach(id=>$(id).hidden=id!==v);
+const view=v=>['vStart','vLobby','vGame','vFinale','vEnd'].forEach(id=>$(id).hidden=id!==v);
 const link=()=>`${location.origin}/?r=${S.code}`;
 
 async function post(url,data){
@@ -283,7 +305,8 @@ function render(){
   if(S.notice&&S.notice.id!==lastNotice){if(lastNotice)toast(S.notice.text);lastNotice=S.notice.id}
   if(S.phase==='lobby'){view('vLobby');renderLobby()}
   else if(S.phase==='game'){view('vGame');renderGame()}
-  else{view('vEnd');$('eWhy').textContent=S.end||'';$('bLobby').hidden=!S.me.host;$('sheet').hidden=true}
+  else if(S.phase==='finale'){view('vFinale');renderFinale()}
+  else{view('vEnd');$('eWhy').textContent=S.end||'';$('eFin').textContent=S.fin?`Finale: ${S.fin.text}`:'';$('bLobby').hidden=!S.me.host;$('sheet').hidden=true}
   if(!$('sheet').hidden)$('sLimit').innerHTML=S.levels.map((l,i)=>limItem(l,i,S.me.limit,'lim')).join('');
 }
 
@@ -313,7 +336,8 @@ function renderLobby(){
     opts($('sStart'),L.map((l,i)=>[i+1,`${i+1} · ${l.n}`]),st.start);
     $('sEvery').value=String(st.every);
     opts($('sGate'),L.map((l,i)=>[i+1,`Level ${i+1} · ${l.n}`]).slice(1).concat([[L.length+1,'nie']]),st.gate);
-    $('sAutoX').checked=st.autoX;$('sJok').value=String(st.jokers);
+    $('sAutoX').checked=st.autoX;$('sJok').value=String(st.jokers);$('sFin').value=String(st.finaleAfter||0);
+    const q=`code=${encodeURIComponent(ses.code)}&token=${encodeURIComponent(ses.token)}`;$('exOwn').href=`/api/export?${q}`;$('exAll').href=`/api/export?${q}&alle=1`;
     if(!impInit&&document.activeElement!==$('sImp')){$('sImp').value=S.importText||localStorage.getItem('wopmp-imp')||'';impInit=true}
     const miss=plays-ready;
     $('bStart').disabled=plays<2||miss>0;
@@ -324,12 +348,13 @@ function renderLobby(){
 function renderGame(){
   const me=S.me,L=S.levels,lv=L[S.level-1]||L[0],pl=S.players.filter(p=>p.plays);
   const active=S.players.find(p=>p.id===S.turnId)||{name:'?'},mine=S.turnId===me.id;
-  const h=$('gHeat');h.style.setProperty('--n',L.length);
+  const h=$('gHeat');h.style.setProperty('--n',Math.min(L.length,10));
   h.innerHTML=L.map((l,i)=>{const n=i+1,lock=n>S.cap;return `<button type="button" data-lv="${n}" style="--c:${col(l.c)};--ct:${col(l.ci)}" class="${n<=S.level?'f':''}${n===S.level?' on':''}${lock?' lock':''}" aria-label="Level ${n}: ${esc(l.n)}${lock?' (nicht freigegeben)':''}" ${me.host?'':'disabled'}>${n}</button>`}).join('');
   $('gLv').textContent=`Level ${S.level} · ${lv.n}`;
   $('gDs').textContent=lv.x?'Eigenes Level':lv.ds;
   $('gWho').textContent=mine?'Du bist dran!':`${active.name} ist dran`;
-  $('gMeta').textContent=`Runde ${S.round} · freigegeben bis Level ${S.cap}`;
+  const fa=S.settings.finaleAfter;
+  $('gMeta').textContent=`Runde ${S.round}${fa?` von ${fa}`:''} · freigegeben bis Level ${S.cap}`;
 
   // Abstimmung
   const v=S.vote,vp=$('gVote');
@@ -375,8 +400,17 @@ function renderGame(){
   if(c&&c.mine){$('bDone').disabled=c.status!=='shown';$('bJoker').textContent=me.j>0?`Joker (${me.j})`:'Passen';$('bJoker').dataset.act=me.j>0?'joker':'pass'}
   $('gOrder').innerHTML=pl.map(p=>`<span class="${p.id===S.turnId?'on':''}${p.online?'':' off'}">${esc(p.name)}<small>${p.j} J</small></span>`).join('');
   $('bStop').hidden=!me.plays;
-  $('bSkip').hidden=$('bEnd').hidden=!me.host;
+  $('bSkip').hidden=$('bEnd').hidden=$('bFin').hidden=!me.host;
   $('bLeaveG').hidden=me.plays;
+}
+
+function renderFinale(){
+  const L=S.levels,f=S.fin||{lv:1,text:''},l=L[f.lv-1]||L[0],c=$('fCard');
+  c.style.setProperty('--l',col(l.c));c.style.setProperty('--ci',col(l.ci));
+  document.querySelectorAll('.fcn').forEach(e=>e.textContent=f.lv);
+  $('fKind').textContent=`Finale · Level ${f.lv} · ${l.n}`;$('fQ').textContent=f.text;
+  if(f.text!==lastFin){c.classList.remove('deal');void c.offsetWidth;c.classList.add('deal');lastFin=f.text}
+  $('bStopF').hidden=!S.me.plays;$('bRefin').hidden=$('bFinEnd').hidden=!S.me.host;
 }
 
 // ---------- Eingaben ----------
@@ -397,6 +431,14 @@ $('sEvery').addEventListener('change',e=>set({every:+e.target.value}));
 $('sGate').addEventListener('change',e=>set({gate:+e.target.value}));
 $('sJok').addEventListener('change',e=>set({jokers:+e.target.value}));
 $('sAutoX').addEventListener('change',e=>set({autoX:e.target.checked}));
+$('sFin').addEventListener('change',e=>set({finaleAfter:+e.target.value}));
+$('sFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(f.size>400000)return toast('Die Datei ist zu groß (höchstens 400 KB).');
+  const t=await f.text();$('sImp').value=t;
+  try{localStorage.setItem('wopmp-imp',t)}catch(err){}
+  act('import',{text:t});
+});
 $('sPlays').addEventListener('change',e=>act('plays',{plays:e.target.checked}));
 
 document.addEventListener('click',async e=>{

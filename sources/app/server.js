@@ -5,14 +5,14 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const BASE = require('./cards');
+const { LV: BASE, FINALE } = require('./cards');
 
 const PORT = +process.env.PORT || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
 const PUB = path.join(__dirname, 'public');
 const XC = ['#9e1030', '#c2185b', '#7b2cbf', '#0f766e', '#b45309', '#1f1f1f'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const MAX_ROOMS = 500, MAX_PLAYERS = 16, MAX_EXTRA = 5;
+const MAX_ROOMS = 500, MAX_PLAYERS = 16, MAX_EXTRA = 20;
 const ASK_MS = 45000, VOTE_MS = 75000;
 
 const rooms = new Map();
@@ -25,34 +25,64 @@ const int = (v, lo, hi, d) => { v = Math.round(+v); return Number.isFinite(v) ? 
 // ---------- Level & Karten ----------
 const TOT = r => BASE.length + r.extra.length;
 const meta = r => BASE.map(l => ({ n: l.n, c: l.c, ci: l.ci, ds: l.ds, x: false }))
-  .concat(r.extra.map(x => ({ n: x.n, c: x.c, ci: '#ffffff', ds: 'Eigenes Level', x: true })));
+  .concat(r.extra.map(x => ({ n: x.n, c: x.c, ci: inkFor(x.c), ds: 'Eigenes Level', x: true })));
 const pool = (r, lv, type) => (lv <= BASE.length ? BASE[lv - 1][type] : [])
   .concat(r.custom.filter(c => c.lv === lv && c.type === type).map(c => c.text));
 const hasCards = (r, lv) => pool(r, lv, 't').length + pool(r, lv, 'd').length > 0;
 const lvName = (r, lv) => (meta(r)[lv - 1] || {}).n || '';
 
-function parseImport(text) {
-  const extra = [], custom = [], map = {};
-  const lines = String(text || '').split('\n').slice(0, 2000);
-  for (const line of lines) {
-    const m = line.match(/^\s*L\s*\|\s*(\d{1,2})\s*\|\s*([^|]+?)\s*(?:\|\s*(#[0-9a-fA-F]{6})\s*)?$/);
-    if (!m) continue;
-    const num = +m[1], n = clip(m[2], 24);
-    if (num <= BASE.length || !n || extra.length >= MAX_EXTRA || extra.some(x => x.n.toLowerCase() === n.toLowerCase())) continue;
-    const col = (m[3] || '').toLowerCase();
-    extra.push({ n, c: XC.includes(col) ? col : XC[extra.length % XC.length] });
-    map[num] = BASE.length + extra.length;
+const HEX = /^#[0-9a-f]{6}$/i;
+const inkFor = c => { const n = parseInt(String(c).slice(1), 16) || 0; return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) > 160 ? '#2b0711' : '#ffffff'; };
+const isBase = (lv, type, text) => lv <= BASE.length && BASE[lv - 1][type].includes(text);
+
+// Liest eigene Level, Karten und Finale-Karten – als JSON oder als Zeilenliste
+function parseImport(raw) {
+  const extra = [], custom = [], finale = [], map = {};
+  const addLevel = (num, name, color) => {
+    num = Math.round(+num); const n = clip(name, 24).replace(/\|/g, '/');
+    if (!(num > BASE.length) || !n || extra.length >= MAX_EXTRA) return;
+    let i = extra.findIndex(x => x.n.toLowerCase() === n.toLowerCase());
+    if (i < 0) {
+      const c = String(color || '').toLowerCase();
+      extra.push({ n, c: HEX.test(c) ? c : XC[extra.length % XC.length] }); i = extra.length - 1;
+    }
+    map[num] = BASE.length + i + 1;
+  };
+  const lvOf = v => { v = Math.round(+v); if (!(v >= 1)) return 0; return v <= BASE.length ? v : (map[v] || 0); };
+  const addCard = (lv, t, text) => {
+    lv = lvOf(lv); text = clip(text, 200);
+    const k = String(t || '').trim().toLowerCase();
+    const type = /^(w|t|wahrheit|truth)$/.test(k) ? 't' : /^(p|d|pflicht|dare)$/.test(k) ? 'd' : '';
+    if (!lv || !type || !text || custom.length >= 3000 || isBase(lv, type, text)) return;
+    if (!custom.some(c => c.lv === lv && c.type === type && c.text === text)) custom.push({ lv, type, text });
+  };
+  const addFinale = (lv, text) => {
+    lv = lvOf(lv); text = clip(text, 240);
+    if (!lv || !text || finale.length >= 300 || FINALE.some(f => f.lv === lv && f.text === text)) return;
+    if (!finale.some(f => f.lv === lv && f.text === text)) finale.push({ lv, text });
+  };
+  const src = String(raw || '').replace(/^﻿/, '').trim();
+  if (src.startsWith('{')) {
+    let j;
+    try { j = JSON.parse(src); } catch (e) { return { err: 'Die JSON-Datei ist nicht lesbar: ' + clip(e.message, 80) }; }
+    const arr = v => Array.isArray(v) ? v : [];
+    arr(j.levels || j.level).forEach(l => l && addLevel(l.nr ?? l.level ?? l.id, l.name ?? l.n, l.farbe ?? l.color));
+    arr(j.karten || j.cards).forEach(k => k && addCard(k.level ?? k.lv, k.typ ?? k.type, k.text));
+    arr(j.finale).forEach(f => f && addFinale(f.level ?? f.lv ?? 1, f.text));
+  } else {
+    const lines = src.split('\n').slice(0, 5000);
+    for (const line of lines) {
+      const m = line.match(/^\s*L\s*\|\s*(\d{1,2})\s*\|\s*([^|]+?)\s*(?:\|\s*(#[0-9a-fA-F]{6})\s*)?$/);
+      if (m) addLevel(m[1], m[2], m[3]);
+    }
+    for (const line of lines) {
+      let m = line.match(/^\s*F\s*\|\s*(\d{1,2})\s*\|\s*(.+?)\s*$/);
+      if (m) { addFinale(m[1], m[2]); continue; }
+      m = line.match(/^\s*(\d{1,2})\s*\|\s*([WwPp])\s*\|\s*(.+?)\s*$/);
+      if (m) addCard(m[1], m[2], m[3]);
+    }
   }
-  for (const line of lines) {
-    const m = line.match(/^\s*(\d{1,2})\s*\|\s*([WwPp])\s*\|\s*(.+?)\s*$/);
-    if (!m) continue;
-    let lv = +m[1];
-    if (lv > BASE.length) lv = map[lv];
-    if (!lv || lv < 1) continue;
-    const type = /w/i.test(m[2]) ? 't' : 'd', text = clip(m[3], 200);
-    if (text && !custom.some(c => c.lv === lv && c.type === type && c.text === text)) custom.push({ lv, type, text });
-  }
-  return { extra, custom };
+  return { extra, custom, finale };
 }
 
 // ---------- Raeume & Spieler ----------
@@ -65,8 +95,8 @@ function newRoom() {
   const r = {
     code: newCode(), created: Date.now(), touched: Date.now(), phase: 'lobby', end: null,
     players: [], order: [], hostId: null,
-    settings: { start: 1, every: 2, gate: 4, jokers: 3, autoX: false },
-    extra: [], custom: [], importText: '',
+    settings: { start: 1, every: 2, gate: 4, jokers: 3, autoX: false, finaleAfter: 0 },
+    extra: [], custom: [], finale: [], fin: null, importText: '',
     level: 1, round: 1, turnId: null, confirmed: new Set(), used: {},
     card: null, ask: null, vote: null, notice: null, clients: new Set()
   };
@@ -100,7 +130,7 @@ function endGame(r, why) {
 
 function startGame(r) {
   const s = r.settings;
-  r.phase = 'game'; r.end = null; r.round = 1; r.used = {}; r.confirmed = new Set(); r.card = null;
+  r.phase = 'game'; r.end = null; r.fin = null; r.round = 1; r.used = {}; r.confirmed = new Set(); r.card = null;
   clearAsk(r); clearVote(r);
   r.players.forEach(p => { p.j = s.jokers; });
   r.turnId = playing(r)[0].id;
@@ -138,10 +168,28 @@ function checkVote(r) {
   if ([...v.ids].every(id => v.yes.has(id))) resolveVote(r, true);
 }
 
+// ---------- Finale ----------
+function pickFinale(r, avoid) {
+  const top = Math.min(r.level, cap(r));
+  const all = FINALE.concat(r.finale).filter(f => f.lv <= top);
+  if (!all.length) return { lv: 1, text: 'Danke fürs Mitspielen!' };
+  const best = Math.max(...all.map(f => f.lv));
+  let c = all.filter(f => f.lv === best && f.text !== avoid);
+  if (!c.length) c = all.filter(f => f.text !== avoid);
+  if (!c.length) c = all;
+  const f = rnd(c);
+  return { lv: f.lv, text: f.text.replace(/\{p\}/g, 'jemand') };
+}
+function startFinale(r) {
+  clearAsk(r); clearVote(r); r.card = null;
+  r.phase = 'finale'; r.fin = pickFinale(r);
+  notice(r, 'Finale!');
+}
+
 function setLimit(r, p, L) {
   const before = r.level;
   p.limit = int(L, 1, TOT(r), 1);
-  if (r.phase !== 'game') return;
+  if (r.phase !== 'game' && r.phase !== 'finale') return;
   const c = cap(r);
   for (const x of [...r.confirmed]) if (x > c) r.confirmed.delete(x);
   if (r.vote && r.vote.level > c) { clearVote(r); notice(r, 'Das nächste Level wird nicht freigegeben.'); }
@@ -151,6 +199,7 @@ function setLimit(r, p, L) {
     if (r.card && r.card.lv > r.level) { clearAsk(r); r.card = null; t += ' Die Karte wurde zurückgelegt.'; }
     notice(r, t);
   }
+  if (r.phase === 'finale' && r.fin && r.fin.lv > Math.min(r.level, c)) { r.fin = pickFinale(r); notice(r, 'Das Finale wurde angepasst.'); }
   if (r.ask && r.ask.partner === p.id && p.limit < r.card.lv) answerAsk(r, p.id, false);
 }
 
@@ -200,6 +249,7 @@ function advance(r) {
   if (i >= 0 && ni === 0) {
     r.round++;
     const s = r.settings;
+    if (s.finaleAfter > 0 && r.round > s.finaleAfter) return startFinale(r);
     if (s.every > 0 && (r.round - 1) % s.every === 0) {
       const top = s.autoX ? TOT(r) : BASE.length;
       let L = r.level + 1;
@@ -217,7 +267,7 @@ function removePlayer(r, p, why) {
   r.order = r.order.filter(id => id !== p.id);
   for (const cl of [...r.clients]) if (cl.pid === p.id) { try { cl.res.write('event: gone\ndata: {}\n\n'); cl.res.end(); } catch (e) {} r.clients.delete(cl); }
   notice(r, why);
-  if (r.phase === 'game') {
+  if (r.phase === 'game' || r.phase === 'finale') {
     checkVote(r);
     if (playing(r).length < 2) endGame(r, 'Zu wenige Spieler übrig.');
     else if (r.turnId === p.id) r.turnId = playing(r)[0].id;
@@ -255,7 +305,8 @@ function view(r, me) {
     myCard, ask,
     vote: r.vote ? { level: r.vote.level, must: r.vote.ids.has(me.id), voted: r.vote.yes.has(me.id), yes: r.vote.yes.size, total: r.vote.ids.size } : null,
     notice: r.notice,
-    importText: host ? r.importText : undefined
+    fin: r.fin,
+    importText: host && r.importText.length <= 20000 ? r.importText : undefined
   };
 }
 function push(r) {
@@ -306,9 +357,10 @@ function act(r, p, b) {
       s.gate = int(b.gate ?? s.gate, 2, TOT(r) + 1, 4);
       s.jokers = int(b.jokers ?? s.jokers, 0, 9, 3);
       s.autoX = b.autoX !== undefined ? !!b.autoX : s.autoX;
+      s.finaleAfter = int(b.finaleAfter ?? s.finaleAfter, 0, 99, 0);
       if (!G) r.players.forEach(q => { q.j = s.jokers; });
       return;
-    case 'plays': if (G) return 'Geht nur vor dem Start.'; p.plays = !!b.plays; return;
+    case 'plays': if (r.phase !== 'lobby') return 'Geht nur vor dem Start.'; p.plays = !!b.plays; return;
     case 'order': {
       const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
       if (ids.length !== r.order.length || !r.order.every(id => ids.includes(id))) return 'Reihenfolge ungültig.';
@@ -316,17 +368,18 @@ function act(r, p, b) {
     }
     case 'kick': { const q = byId(r, b.id); if (!q || q === p) return; removePlayer(r, q, `${q.name} wurde aus dem Raum entfernt.`); return; }
     case 'import': {
-      if (G) return 'Geht nur vor dem Start.';
-      r.importText = String(b.text || '').slice(0, 60000);
-      const { extra, custom } = parseImport(r.importText);
-      r.extra = extra; r.custom = custom;
+      if (r.phase !== 'lobby') return 'Geht nur vor dem Start.';
+      const text = String(b.text || '').slice(0, 400000);
+      const res = parseImport(text);
+      if (res.err) return res.err;
+      r.importText = text; r.extra = res.extra; r.custom = res.custom; r.finale = res.finale;
       r.players.forEach(q => { if (q.limit > TOT(r)) { q.limit = TOT(r); } q.ready = q.ready && q.limit > 0; });
       s.start = Math.min(s.start, TOT(r)); s.gate = Math.min(s.gate, TOT(r) + 1);
-      notice(r, `Eigene Karten übernommen: ${extra.length} Level, ${custom.length} Karten. Bitte Grenzen prüfen.`);
+      notice(r, `Übernommen: ${res.extra.length} eigene Level, ${res.custom.length} Karten, ${res.finale.length} Finale-Karten. Bitte Grenzen prüfen.`);
       return;
     }
     case 'start': {
-      if (G) return;
+      if (r.phase !== 'lobby') return;
       const pl = playing(r);
       if (pl.length < 2) return 'Ihr braucht mindestens zwei Mitspieler.';
       if (pl.some(q => !q.ready)) return 'Noch nicht alle sind bereit.';
@@ -334,11 +387,16 @@ function act(r, p, b) {
     }
     case 'level': if (!G) return; requestLevel(r, int(b.level, 1, TOT(r), r.level)); return;
     case 'skip': if (!G || r.vote) return; advance(r); notice(r, 'Zug übersprungen.'); return;
-    case 'end': if (G) endGame(r, 'Der Master hat das Spiel beendet.'); return;
+    case 'end':
+      if (r.phase === 'finale') endGame(r, 'Finale geschafft – danke fürs Mitspielen!');
+      else if (G) endGame(r, 'Der Master hat das Spiel beendet.');
+      return;
+    case 'finale': if (!G) return; startFinale(r); return;
+    case 'refinale': if (r.phase !== 'finale') return; r.fin = pickFinale(r, r.fin && r.fin.text); notice(r, 'Neue Finale-Karte.'); return;
     case 'lobby':
-      if (G) return;
+      if (r.phase !== 'ended') return;
       clearAsk(r); clearVote(r);
-      r.phase = 'lobby'; r.end = null; r.card = null; r.players.forEach(q => { q.ready = false; });
+      r.phase = 'lobby'; r.end = null; r.card = null; r.fin = null; r.players.forEach(q => { q.ready = false; });
       notice(r, 'Neue Runde – alle bitte Grenze prüfen und bereit melden.');
       return;
   }
@@ -359,7 +417,7 @@ function json(res, code, obj) {
 function body(req) {
   return new Promise((ok, no) => {
     let d = '';
-    req.on('data', c => { d += c; if (d.length > 80000) { no(new Error('zu groß')); req.destroy(); } });
+    req.on('data', c => { d += c; if (d.length > 600000) { no(new Error('zu groß')); req.destroy(); } });
     req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch (e) { no(e); } });
     req.on('error', no);
   });
@@ -389,6 +447,19 @@ const server = http.createServer(async (req, res) => {
         if (rooms.has(r.code)) push(r);
       });
       return;
+    }
+    if (u.pathname === '/api/export' && req.method === 'GET') {
+      const a = auth(u.searchParams.get('code'), u.searchParams.get('token'));
+      if (!a || a.p.id !== a.r.hostId) return json(res, 404, { err: 'Nur der Master kann exportieren.' });
+      const r = a.r, all = u.searchParams.get('alle') === '1', typ = t => (t === 't' ? 'W' : 'P');
+      const out = { format: 'wop-karten', version: 1, erstellt: new Date().toISOString(),
+        levels: r.extra.map((x, i) => ({ nr: BASE.length + i + 1, name: x.n, farbe: x.c })), karten: [], finale: [] };
+      if (all) BASE.forEach((l, i) => ['t', 'd'].forEach(t => l[t].forEach(text => out.karten.push({ level: i + 1, typ: typ(t), text }))));
+      r.custom.forEach(c => out.karten.push({ level: c.lv, typ: typ(c.type), text: c.text }));
+      if (all) FINALE.forEach(f => out.finale.push({ level: f.lv, text: f.text }));
+      r.finale.forEach(f => out.finale.push({ level: f.lv, text: f.text }));
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="wop-karten${all ? '-vorlage' : ''}.json"`, 'Cache-Control': 'no-store', ...SEC });
+      return res.end(JSON.stringify(out, null, 2));
     }
     if (req.method === 'POST' && u.pathname.startsWith('/api/')) {
       const b = await body(req);

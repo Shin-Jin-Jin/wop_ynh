@@ -133,6 +133,57 @@ function listen(code, token) {
   await act(A, { a: 'leave' });
   assert.strictEqual((await act(A, { a: 'ping' })).status, 404);
   console.log('ok  Raum geschlossen');
+  // ---------- JSON-Import, viele Level, Export, Finale ----------
+  const H = await post('/api/create', { name: 'Hana' });
+  const I = await post('/api/join', { code: H.code, name: 'Ida' });
+  const h = listen(H.code, H.token), i2 = listen(H.code, I.token);
+  const act2 = (who, x) => post('/api/act', { code: H.code, token: who.token, ...x });
+  const pack = { format: 'wop-karten', version: 1,
+    levels: Array.from({ length: 15 }, (_, k) => ({ nr: 6 + k, name: 'Stufe ' + (6 + k), farbe: k % 2 ? '#ffe066' : '#123456' })),
+    karten: [{ level: 6, typ: 'W', text: 'Frage sechs' }, { level: 20, typ: 'Pflicht', text: 'Aufgabe zwanzig' },
+             { level: 1, typ: 'W', text: 'Was war dein peinlichster Moment in der Schule?' }, { level: 99, typ: 'W', text: 'gibt es nicht' }],
+    finale: [{ level: 2, text: 'Eigenes Finale zwei' }, { level: 20, text: 'Finale ganz oben' }] };
+  assert.ok((await act2(H, { a: 'import', text: '{kaputt' })).err, 'kaputtes JSON gemeldet');
+  await act2(H, { a: 'import', text: JSON.stringify(pack) });
+  s = await h.until(s => s.levels.length === 20);
+  assert.strictEqual(s.levels[5].cards, 1); assert.strictEqual(s.levels[19].cards, 1);
+  assert.strictEqual(s.levels[0].cards, 24, 'Standardkarte nicht doppelt');
+  assert.strictEqual(s.levels[6].ci, '#2b0711', 'helle Farbe -> dunkle Schrift');
+  console.log('ok  JSON-Import:', s.notice.text);
+  const ex = await new Promise(ok => http.get(`${base}/api/export?code=${H.code}&token=${encodeURIComponent(H.token)}`, res => { let d = ''; res.on('data', c => d += c); res.on('end', () => ok({ status: res.statusCode, cd: res.headers['content-disposition'], j: JSON.parse(d) })); }));
+  assert.strictEqual(ex.status, 200); assert.ok(/attachment/.test(ex.cd));
+  assert.strictEqual(ex.j.levels.length, 15); assert.strictEqual(ex.j.karten.length, 2); assert.strictEqual(ex.j.finale.length, 2);
+  const exI = await new Promise(ok => http.get(`${base}/api/export?code=${H.code}&token=${encodeURIComponent(I.token)}`, res => { res.resume(); ok(res.statusCode); }));
+  assert.strictEqual(exI, 404, 'nur Master exportiert');
+  console.log('ok  Export:', ex.j.levels.length, 'Level,', ex.j.karten.length, 'Karten,', ex.j.finale.length, 'Finale');
+  // Rundlauf: Export wieder importieren ergibt dasselbe
+  await act2(H, { a: 'import', text: JSON.stringify(ex.j) });
+  s = await h.until(s => /Übernommen: 15 eigene Level, 2 Karten, 2 Finale/.test(s.notice.text));
+  // Finale automatisch nach 1 Runde
+  await act2(H, { a: 'settings', every: 0, finaleAfter: 1, gate: 21 });
+  for (const [who, l] of [[H, 20], [I, 3]]) { await act2(who, { a: 'limit', limit: l }); await act2(who, { a: 'ready', ready: true }); }
+  await act2(H, { a: 'start' });
+  await h.until(s => s.phase === 'game');
+  await act2(H, { a: 'level', level: 3 });
+  await h.until(s => s.level === 3);
+  for (const who of [H, I]) { await act2(who, { a: 'draw', type: 't' }); await act2(who, { a: 'done' }); }
+  s = await i2.until(s => s.phase === 'finale');
+  assert.ok(s.fin.lv <= 3 && s.fin.lv === 3, 'Finale aus dem erreichten Level');
+  console.log('ok  Finale nach 1 Runde:', s.fin.lv, s.fin.text);
+  await act2(I, { a: 'limit', limit: 2 });
+  s = await h.until(s => s.fin && s.fin.lv <= 2);
+  console.log('ok  Stopp im Finale ->', s.fin.lv, s.fin.text);
+  const before = s.fin.text;
+  await act2(H, { a: 'refinale' });
+  s = await h.until(s => s.fin.text !== before || /Neue Finale/.test(s.notice.text));
+  assert.ok(s.fin.lv <= 2);
+  await act2(H, { a: 'end' });
+  s = await i2.until(s => s.phase === 'ended');
+  assert.ok(/Finale geschafft/.test(s.end) && s.fin);
+  await act2(H, { a: 'lobby' });
+  s = await h.until(s => s.phase === 'lobby' && !s.fin);
+  console.log('ok  Ende:', s.notice.text);
+
   console.log('\nAlle Tests bestanden.');
   process.exit(0);
 })().catch(e => { console.error('FEHLER', e); process.exit(1); });
