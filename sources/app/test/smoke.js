@@ -166,7 +166,7 @@ function listen(code, token) {
   await h.until(s => s.phase === 'game');
   await act2(H, { a: 'level', level: 3 });
   await h.until(s => s.level === 3);
-  for (const who of [H, I]) { await act2(who, { a: 'draw', type: 't' }); await act2(who, { a: 'done' }); }
+  for (const who of [H, I]) { await act2(who, { a: 'draw', type: 't' }); await act2(who === H ? I : H, { a: 'partner', yes: true }); await act2(who, { a: 'done' }); }
   s = await i2.until(s => s.phase === 'finale');
   assert.ok(s.fin.lv <= 3 && s.fin.lv === 3, 'Finale aus dem erreichten Level');
   console.log('ok  Finale nach 1 Runde:', s.fin.lv, s.fin.text);
@@ -228,7 +228,7 @@ function listen(code, token) {
   await x.until(s => s.vote && s.vote.level === 15);
   for (const who of [X, Y]) await act3(who, { a: 'vote', yes: true });
   await x.until(s => s.level === 15 && !s.vote);
-  for (const who of [X, Y]) { await act3(who, { a: 'draw', type: 't' }); await act3(who, { a: 'done' }); }
+  for (const who of [X, Y]) { await act3(who, { a: 'draw', type: 't' }); await act3(who === X ? Y : X, { a: 'partner', yes: true }); await act3(who, { a: 'done' }); }
   await y.until(s => s.vote && s.vote.level === 16);
   for (const who of [X, Y]) await act3(who, { a: 'vote', yes: true });
   s = await y.until(s => s.phase === 'finale');
