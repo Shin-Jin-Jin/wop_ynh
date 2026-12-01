@@ -2,17 +2,57 @@
   "format": "wop-karten",
   "version": 1,
   "levels": [
-    { "nr": 6, "name": "Intensiv", "farbe": "#7b2cbf" },
-    { "nr": 7, "name": "Afterhour", "farbe": "#0f766e" }
+    {
+      "nr": 6,
+      "name": "Intensiv",
+      "farbe": "#7b2cbf"
+    },
+    {
+      "nr": 7,
+      "name": "Afterhour",
+      "farbe": "#0f766e"
+    },
+    {
+      "nr": 8,
+      "name": "Grande Finale",
+      "farbe": "#c2185b",
+      "finale": true
+    }
   ],
   "karten": [
-    { "level": 2, "typ": "W", "text": "Beispiel: eine zusätzliche Frage für das Standard-Level 2" },
-    { "level": 6, "typ": "W", "text": "Beispiel-Frage für Level 6 – hier deinen Text eintragen" },
-    { "level": 6, "typ": "P", "text": "Beispiel-Aufgabe mit {p} – {p} wird vorher gefragt" },
-    { "level": 7, "typ": "P", "text": "Beispiel-Aufgabe für Level 7" }
+    {
+      "level": 2,
+      "typ": "W",
+      "text": "Beispiel: eine zusätzliche Frage für das Standard-Level 2"
+    },
+    {
+      "level": 6,
+      "typ": "W",
+      "text": "Beispiel-Frage für Level 6 – hier deinen Text eintragen"
+    },
+    {
+      "level": 6,
+      "typ": "P",
+      "text": "Beispiel-Aufgabe mit {p} – {p} wird vorher gefragt"
+    },
+    {
+      "level": 7,
+      "typ": "P",
+      "text": "Beispiel-Aufgabe für Level 7"
+    }
   ],
   "finale": [
-    { "level": 6, "text": "Beispiel-Finale für alle, wenn ihr Level 6 erreicht habt" },
-    { "level": 7, "text": "Beispiel-Finale für Level 7" }
+    {
+      "level": 6,
+      "text": "Beispiel-Finale für alle, wenn ihr Level 6 erreicht habt"
+    },
+    {
+      "level": 7,
+      "text": "Beispiel-Finale für Level 7"
+    },
+    {
+      "level": 8,
+      "text": "Beispiel-Aufgabe für das Finale-Level – nur wer bis Level 7 gekommen ist und zustimmt"
+    }
   ]
 }

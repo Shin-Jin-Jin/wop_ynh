@@ -184,6 +184,61 @@ function listen(code, token) {
   s = await h.until(s => s.phase === 'lobby' && !s.fin);
   console.log('ok  Ende:', s.notice.text);
 
+  // ---------- Finale-Level (Level 16 nach Level 15) ----------
+  const X = await post('/api/create', { name: 'Xena' });
+  const Y = await post('/api/join', { code: X.code, name: 'Yus' });
+  const x = listen(X.code, X.token), y = listen(X.code, Y.token);
+  const act3 = (who, o) => post('/api/act', { code: X.code, token: who.token, ...o });
+  const lines = ['L|16|Grande Finale|finale'];   // absichtlich zuerst: wird trotzdem ans Ende sortiert
+  for (let n = 6; n <= 15; n++) lines.push(`L|${n}|Stufe ${n}`, `${n}|W|Frage ${n}`);
+  lines.push('16|P|Finale-Level-Aufgabe für alle', 'F|16|Zweite Finale-Level-Karte', 'F|15|Normales Finale auf 15');
+  await act3(X, { a: 'import', text: lines.join('\n') });
+  s = await x.until(s => s.levels.length === 16);
+  assert.ok(s.levels[15].fin && s.levels[15].n === 'Grande Finale' && s.levels[15].cards === 2, 'Finale-Level ist Level 16');
+  assert.ok(!s.levels[14].fin && s.levels[14].n === 'Stufe 15');
+  console.log('ok  Finale-Level importiert:', s.levels[15].n, '·', s.levels[15].cards, 'Karten');
+  await act3(X, { a: 'settings', every: 0, start: 16 });
+  s = await x.until(s => s.settings.every === 0);
+  assert.strictEqual(s.settings.start, 15, 'Start-Level nie das Finale-Level');
+  await act3(X, { a: 'settings', start: 1 });
+  for (const who of [X, Y]) { await act3(who, { a: 'limit', limit: 16 }); await act3(who, { a: 'ready', ready: true }); }
+  await act3(X, { a: 'start' });
+  await x.until(s => s.phase === 'game');
+  await act3(X, { a: 'level', level: 16 });
+  s = await x.until(s => /kommt erst nach Level 15/.test(s.notice.text));
+  console.log('ok  Zu früh:', s.notice.text);
+  await act3(X, { a: 'level', level: 15 });
+  await x.until(s => s.vote && s.vote.level === 15);
+  for (const who of [X, Y]) await act3(who, { a: 'vote', yes: true });
+  await x.until(s => s.level === 15 && !s.vote);
+  // Finale-Knopf auf Level 15 -> Abstimmung fürs Finale-Level, Nein -> normales Finale
+  await act3(X, { a: 'finale' });
+  await y.until(s => s.vote && s.vote.level === 16);
+  await act3(X, { a: 'vote', yes: true }); await act3(Y, { a: 'vote', yes: false });
+  s = await x.until(s => s.phase === 'finale');
+  assert.strictEqual(s.fin.lv, 15, 'Nein -> normales Finale aus Level 15');
+  assert.ok(!/Yus/.test(s.notice.text));
+  console.log('ok  Nein zum Finale-Level:', s.notice.text, '->', s.fin.text);
+  await act3(X, { a: 'end' }); await x.until(s => s.phase === 'ended');
+  await act3(X, { a: 'lobby' }); await x.until(s => s.phase === 'lobby');
+  // zweiter Durchlauf: alle Ja -> Finale-Level-Karte
+  for (const who of [X, Y]) { await act3(who, { a: 'limit', limit: 16 }); await act3(who, { a: 'ready', ready: true }); }
+  await act3(X, { a: 'settings', start: 15, finaleAfter: 1, gate: 4 });
+  await act3(X, { a: 'start' });
+  await x.until(s => s.vote && s.vote.level === 15);
+  for (const who of [X, Y]) await act3(who, { a: 'vote', yes: true });
+  await x.until(s => s.level === 15 && !s.vote);
+  for (const who of [X, Y]) { await act3(who, { a: 'draw', type: 't' }); await act3(who, { a: 'done' }); }
+  await y.until(s => s.vote && s.vote.level === 16);
+  for (const who of [X, Y]) await act3(who, { a: 'vote', yes: true });
+  s = await y.until(s => s.phase === 'finale');
+  assert.strictEqual(s.fin.lv, 16); assert.ok(/Finale-Level/.test(s.fin.text) || /Zweite/.test(s.fin.text));
+  console.log('ok  Finale-Level nach 1 Runde:', s.notice.text, '->', s.fin.text);
+  // Stopp im Finale-Level -> normales Finale
+  await act3(Y, { a: 'limit', limit: 15 });
+  s = await x.until(s => s.fin.lv <= 15);
+  console.log('ok  Stopp im Finale-Level ->', s.fin.lv, s.fin.text);
+
   console.log('\nAlle Tests bestanden.');
   process.exit(0);
 })().catch(e => { console.error('FEHLER', e); process.exit(1); });

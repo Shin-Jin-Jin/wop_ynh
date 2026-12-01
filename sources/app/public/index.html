@@ -173,7 +173,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
       <label class="opt"><span>Finale</span><select id="sFin"><option value="0">nur per Hand</option><option value="3">nach 3 Runden</option><option value="5">nach 5 Runden</option><option value="8">nach 8 Runden</option><option value="10">nach 10 Runden</option><option value="15">nach 15 Runden</option></select></label>
       <details class="io">
         <summary>Eigene Level, Karten &amp; Finale</summary>
-        <p class="hint" style="margin:0 0 10px">JSON-Datei hochladen oder eine Liste einfügen – bis zu 20 eigene Level (zusammen 25). Zeilenformat: <b>L|6|Name</b> für ein Level, <b>6|P|Text</b> oder <b>3|W|Text</b> für Karten, <b>F|4|Text</b> für eine Finale-Karte. {p} wird durch eine zweite Person ersetzt, die vorher gefragt wird.</p>
+        <p class="hint" style="margin:0 0 10px">JSON-Datei hochladen oder eine Liste einfügen – bis zu 20 eigene Level (zusammen 25). Zeilenformat: <b>L|6|Name</b> für ein Level, <b>6|P|Text</b> oder <b>3|W|Text</b> für Karten, <b>F|4|Text</b> für eine Finale-Karte, <b>L|16|Name|finale</b> für ein eigenes Finale-Level ganz am Ende. {p} wird durch eine zweite Person ersetzt, die vorher gefragt wird.</p>
         <label class="btn ghost file">JSON-Datei hochladen<input type="file" id="sFile" accept=".json,application/json,.txt,text/plain" hidden></label>
         <textarea id="sImp" placeholder="L|6|Intensiv&#10;6|P|Küss {p} …&#10;F|6|Finale für alle …"></textarea>
         <button class="btn" data-act="import" style="margin-top:8px">Übernehmen</button>
@@ -297,7 +297,7 @@ function connect(){
 }
 
 // ---------- Darstellung ----------
-const limItem=(l,i,cur,attr)=>`<button type="button" class="lim${i+1===cur?' on':''}" data-${attr}="${i+1}" style="--c:${col(l.c)};--ct:${col(l.ci)}"><span class="sw">${i+1}</span><span><b>${esc(l.n)}</b><small>${esc(l.x?`Eigenes Level · ${l.cards} Karten`:l.ds)}</small></span></button>`;
+const limItem=(l,i,cur,attr)=>`<button type="button" class="lim${i+1===cur?' on':''}" data-${attr}="${i+1}" style="--c:${col(l.c)};--ct:${col(l.ci)}"><span class="sw">${i+1}</span><span><b>${esc(l.n)}</b><small>${esc(l.fin?`Finale-Level · ${l.cards} Finale-Karten`:l.x?`Eigenes Level · ${l.cards} Karten`:l.ds)}</small></span></button>`;
 const opts=(el,list,val)=>{el.innerHTML=list.map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('');el.value=String(val)};
 
 function render(){
@@ -333,7 +333,7 @@ function renderLobby(){
   if(host){
     const st=S.settings,L=S.levels;
     $('sPlays').checked=me.plays;
-    opts($('sStart'),L.map((l,i)=>[i+1,`${i+1} · ${l.n}`]),st.start);
+    opts($('sStart'),L.map((l,i)=>[i+1,`${i+1} · ${l.n}`]).filter((_,i)=>!L[i].fin),st.start);
     $('sEvery').value=String(st.every);
     opts($('sGate'),L.map((l,i)=>[i+1,`Level ${i+1} · ${l.n}`]).slice(1).concat([[L.length+1,'nie']]),st.gate);
     $('sAutoX').checked=st.autoX;$('sJok').value=String(st.jokers);$('sFin').value=String(st.finaleAfter||0);
@@ -349,9 +349,9 @@ function renderGame(){
   const me=S.me,L=S.levels,lv=L[S.level-1]||L[0],pl=S.players.filter(p=>p.plays);
   const active=S.players.find(p=>p.id===S.turnId)||{name:'?'},mine=S.turnId===me.id;
   const h=$('gHeat');h.style.setProperty('--n',Math.min(L.length,10));
-  h.innerHTML=L.map((l,i)=>{const n=i+1,lock=n>S.cap;return `<button type="button" data-lv="${n}" style="--c:${col(l.c)};--ct:${col(l.ci)}" class="${n<=S.level?'f':''}${n===S.level?' on':''}${lock?' lock':''}" aria-label="Level ${n}: ${esc(l.n)}${lock?' (nicht freigegeben)':''}" ${me.host?'':'disabled'}>${n}</button>`}).join('');
+  h.innerHTML=L.map((l,i)=>{const n=i+1,lock=n>S.cap;return `<button type="button" data-lv="${n}" style="--c:${col(l.c)};--ct:${col(l.ci)}" class="${n<=S.level?'f':''}${n===S.level?' on':''}${lock?' lock':''}" aria-label="Level ${n}: ${esc(l.n)}${lock?' (nicht freigegeben)':''}" ${me.host?'':'disabled'}>${l.fin?'F':n}</button>`}).join('');
   $('gLv').textContent=`Level ${S.level} · ${lv.n}`;
-  $('gDs').textContent=lv.x?'Eigenes Level':lv.ds;
+  $('gDs').textContent=lv.fin?'Finale-Level':lv.x?'Eigenes Level':lv.ds;
   $('gWho').textContent=mine?'Du bist dran!':`${active.name} ist dran`;
   const fa=S.settings.finaleAfter;
   $('gMeta').textContent=`Runde ${S.round}${fa?` von ${fa}`:''} · freigegeben bis Level ${S.cap}`;
@@ -362,8 +362,8 @@ function renderGame(){
     const vl=L[v.level-1]||{};
     vp.hidden=false;
     vp.innerHTML=v.must&&!v.voted
-      ?`<h3>Level ${v.level} · ${esc(vl.n)} steht an</h3><p class="hint" style="margin:0 0 12px">${esc(vl.x?'Eigenes Level':vl.ds)}. Bist du dabei? Ein Nein bleibt anonym – das Level wird dann einfach nicht freigegeben.</p><div class="row"><button class="big d" data-act="voteY">Ich bin dabei</button><button class="big t" data-act="voteN" style="border:2px solid #e7c9cd">Ohne mich</button></div>`
-      :`<h3>Abstimmung für Level ${v.level}</h3><p class="hint" style="margin:0">${v.voted?'Du bist dabei. ':''}Warte auf die anderen … (${v.yes} von ${v.total})</p>`;
+      ?(vl.fin?`<h3>Finale-Level · ${esc(vl.n)} steht an</h3><p class="hint" style="margin:0 0 12px">Danach ist das Spiel vorbei. Bist du dabei? Ein Nein bleibt anonym – dann gibt es stattdessen das normale Finale.</p>`:`<h3>Level ${v.level} · ${esc(vl.n)} steht an</h3><p class="hint" style="margin:0 0 12px">${esc(vl.x?'Eigenes Level':vl.ds)}. Bist du dabei? Ein Nein bleibt anonym – das Level wird dann einfach nicht freigegeben.</p>`)+`<div class="row"><button class="big d" data-act="voteY">Ich bin dabei</button><button class="big t" data-act="voteN" style="border:2px solid #e7c9cd">Ohne mich</button></div>`
+      :`<h3>Abstimmung für ${vl.fin?'das Finale-Level':`Level ${v.level}`}</h3><p class="hint" style="margin:0">${v.voted?'Du bist dabei. ':''}Warte auf die anderen … (${v.yes} von ${v.total})</p>`;
   }else vp.hidden=true;
 
   // Partner-Frage
@@ -407,8 +407,8 @@ function renderGame(){
 function renderFinale(){
   const L=S.levels,f=S.fin||{lv:1,text:''},l=L[f.lv-1]||L[0],c=$('fCard');
   c.style.setProperty('--l',col(l.c));c.style.setProperty('--ci',col(l.ci));
-  document.querySelectorAll('.fcn').forEach(e=>e.textContent=f.lv);
-  $('fKind').textContent=`Finale · Level ${f.lv} · ${l.n}`;$('fQ').textContent=f.text;
+  document.querySelectorAll('.fcn').forEach(e=>e.textContent=l.fin?'F':f.lv);
+  $('fKind').textContent=l.fin?`Finale-Level · ${l.n}`:`Finale · Level ${f.lv} · ${l.n}`;$('fQ').textContent=f.text;
   if(f.text!==lastFin){c.classList.remove('deal');void c.offsetWidth;c.classList.add('deal');lastFin=f.text}
   $('bStopF').hidden=!S.me.plays;$('bRefin').hidden=$('bFinEnd').hidden=!S.me.host;
 }

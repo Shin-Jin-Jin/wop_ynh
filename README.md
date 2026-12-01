@@ -59,11 +59,20 @@ Ein Beispiel liegt in [`beispiel-karten.json`](beispiel-karten.json):
 - `typ`: `W` für Wahrheit, `P` für Pflicht
 - `{p}` wird durch eine zweite Person ersetzt, die vorher gefragt wird
 - `farbe` ist optional, sonst wird eine Farbe vergeben
-- Als Zeilenliste geht dasselbe so: `L|6|Name`, `6|P|Text`, `3|W|Text`, `F|6|Finale-Text`
+- Als Zeilenliste geht dasselbe so: `L|6|Name`, `6|P|Text`, `3|W|Text`, `F|6|Finale-Text`, `L|16|Name|finale`
 
 ### Finale
 
 Das Finale ist eine Aufgabe für alle zusammen und beendet das Spiel. Der Master startet es per Hand oder stellt ein, dass es nach 3, 5, 8, 10 oder 15 Runden automatisch kommt. Gezogen wird eine Finale-Karte aus dem höchsten Level, das die Runde gemeinsam erreicht hat. Senkt jemand im Finale seine Grenze, wird die Karte passend ausgetauscht. Wer nicht mitmachen will, setzt aus.
+
+### Finale-Level
+
+Ein eigenes Level kann als Finale-Level markiert werden, in JSON mit `"finale": true`, als Zeile mit `L|16|Name|finale`. Es steht immer ganz am Ende und erscheint in der Levelleiste als **F**. Alle Karten darauf sind Finale-Karten für die ganze Gruppe.
+
+- Erreichbar ist es nur direkt nach dem letzten normalen Level, also z. B. Level 16 nach Level 15.
+- Stehen alle dort und es kommt das Finale (per Knopf, nach X Runden oder durch Antippen von **F**), stimmen alle anonym ab.
+- Sagen alle Ja, kommt eine Karte aus dem Finale-Level. Sagt jemand Nein, gibt es stattdessen das normale Finale aus dem erreichten Level.
+- Senkt jemand im Finale-Level seine Grenze, wird ebenfalls auf das normale Finale gewechselt.
 
 ## Wenn etwas schiefgeht
 

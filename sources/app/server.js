@@ -25,10 +25,14 @@ const int = (v, lo, hi, d) => { v = Math.round(+v); return Number.isFinite(v) ? 
 // ---------- Level & Karten ----------
 const TOT = r => BASE.length + r.extra.length;
 const meta = r => BASE.map(l => ({ n: l.n, c: l.c, ci: l.ci, ds: l.ds, x: false }))
-  .concat(r.extra.map(x => ({ n: x.n, c: x.c, ci: inkFor(x.c), ds: 'Eigenes Level', x: true })));
+  .concat(r.extra.map(x => ({ n: x.n, c: x.c, ci: inkFor(x.c), ds: x.fin ? 'Finale-Level' : 'Eigenes Level', x: true, fin: !!x.fin })));
+// Finale-Level: optional das letzte eigene Level; wer es erreicht, spielt dessen Finale
+const finLevel = r => { const i = r.extra.findIndex(x => x.fin); return i < 0 ? 0 : BASE.length + i + 1; };
+const isFin = (r, lv) => lv > 0 && lv === finLevel(r);
+const finCards = (r, lv) => r.finale.filter(f => f.lv === lv);
 const pool = (r, lv, type) => (lv <= BASE.length ? BASE[lv - 1][type] : [])
   .concat(r.custom.filter(c => c.lv === lv && c.type === type).map(c => c.text));
-const hasCards = (r, lv) => pool(r, lv, 't').length + pool(r, lv, 'd').length > 0;
+const hasCards = (r, lv) => isFin(r, lv) ? finCards(r, lv).length > 0 : pool(r, lv, 't').length + pool(r, lv, 'd').length > 0;
 const lvName = (r, lv) => (meta(r)[lv - 1] || {}).n || '';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -37,27 +41,36 @@ const isBase = (lv, type, text) => lv <= BASE.length && BASE[lv - 1][type].inclu
 
 // Liest eigene Level, Karten und Finale-Karten – als JSON oder als Zeilenliste
 function parseImport(raw) {
-  const extra = [], custom = [], finale = [], map = {};
-  const addLevel = (num, name, color) => {
+  const extra = [], custom = [], finale = [], map = {}, defs = [];
+  const addLevel = (num, name, color, fin) => {
     num = Math.round(+num); const n = clip(name, 24).replace(/\|/g, '/');
-    if (!(num > BASE.length) || !n || extra.length >= MAX_EXTRA) return;
-    let i = extra.findIndex(x => x.n.toLowerCase() === n.toLowerCase());
-    if (i < 0) {
-      const c = String(color || '').toLowerCase();
-      extra.push({ n, c: HEX.test(c) ? c : XC[extra.length % XC.length] }); i = extra.length - 1;
-    }
-    map[num] = BASE.length + i + 1;
+    if (!(num > BASE.length) || !n) return;
+    const d = defs.find(x => x.n.toLowerCase() === n.toLowerCase());
+    if (d) { d.nums.push(num); d.fin = d.fin || !!fin; return; }
+    defs.push({ n, c: String(color || '').toLowerCase(), fin: !!fin, nums: [num] });
   };
+  const doneLevels = () => {
+    let seen = false;
+    defs.forEach(d => { if (d.fin) { if (seen) d.fin = false; seen = true; } });
+    const list = defs.filter(d => !d.fin).slice(0, MAX_EXTRA - (seen ? 1 : 0)).concat(defs.filter(d => d.fin));
+    list.forEach((d, i) => {
+      extra.push(d.fin ? { n: d.n, c: HEX.test(d.c) ? d.c : '#9e1030', fin: true } : { n: d.n, c: HEX.test(d.c) ? d.c : XC[i % XC.length] });
+      d.nums.forEach(nm => { map[nm] = BASE.length + i + 1; });
+    });
+  };
+  const finLv = () => { const i = extra.findIndex(x => x.fin); return i < 0 ? 0 : BASE.length + i + 1; };
   const lvOf = v => { v = Math.round(+v); if (!(v >= 1)) return 0; return v <= BASE.length ? v : (map[v] || 0); };
   const addCard = (lv, t, text) => {
     lv = lvOf(lv); text = clip(text, 200);
     const k = String(t || '').trim().toLowerCase();
     const type = /^(w|t|wahrheit|truth)$/.test(k) ? 't' : /^(p|d|pflicht|dare)$/.test(k) ? 'd' : '';
+    if (lv && lv === finLv()) return addFinale(lv, text, true);
     if (!lv || !type || !text || custom.length >= 3000 || isBase(lv, type, text)) return;
     if (!custom.some(c => c.lv === lv && c.type === type && c.text === text)) custom.push({ lv, type, text });
   };
-  const addFinale = (lv, text) => {
-    lv = lvOf(lv); text = clip(text, 240);
+  const addFinale = (lv, text, mapped) => {
+    if (!mapped) lv = lvOf(lv);
+    text = clip(text, 240);
     if (!lv || !text || finale.length >= 300 || FINALE.some(f => f.lv === lv && f.text === text)) return;
     if (!finale.some(f => f.lv === lv && f.text === text)) finale.push({ lv, text });
   };
@@ -66,15 +79,19 @@ function parseImport(raw) {
     let j;
     try { j = JSON.parse(src); } catch (e) { return { err: 'Die JSON-Datei ist nicht lesbar: ' + clip(e.message, 80) }; }
     const arr = v => Array.isArray(v) ? v : [];
-    arr(j.levels || j.level).forEach(l => l && addLevel(l.nr ?? l.level ?? l.id, l.name ?? l.n, l.farbe ?? l.color));
+    arr(j.levels || j.level).forEach(l => l && addLevel(l.nr ?? l.level ?? l.id, l.name ?? l.n, l.farbe ?? l.color, l.finale === true || /^finale$/i.test(String(l.typ ?? l.type ?? ''))));
+    doneLevels();
     arr(j.karten || j.cards).forEach(k => k && addCard(k.level ?? k.lv, k.typ ?? k.type, k.text));
     arr(j.finale).forEach(f => f && addFinale(f.level ?? f.lv ?? 1, f.text));
   } else {
     const lines = src.split('\n').slice(0, 5000);
     for (const line of lines) {
-      const m = line.match(/^\s*L\s*\|\s*(\d{1,2})\s*\|\s*([^|]+?)\s*(?:\|\s*(#[0-9a-fA-F]{6})\s*)?$/);
-      if (m) addLevel(m[1], m[2], m[3]);
+      const m = line.match(/^\s*L\s*\|\s*(\d{1,2})\s*\|\s*([^|]+?)\s*((?:\|[^|]*){0,2})$/);
+      if (!m) continue;
+      const rest = m[3].split('|').map(x => x.trim()).filter(Boolean);
+      addLevel(m[1], m[2], rest.find(x => HEX.test(x)), rest.some(x => /^(finale|f)$/i.test(x)));
     }
+    doneLevels();
     for (const line of lines) {
       let m = line.match(/^\s*F\s*\|\s*(\d{1,2})\s*\|\s*(.+?)\s*$/);
       if (m) { addFinale(m[1], m[2]); continue; }
@@ -140,9 +157,37 @@ function startGame(r) {
   if (s.start > r.level) requestLevel(r, s.start);
 }
 
+// Finale-Level erst direkt nach dem letzten normalen Level mit Karten
+function finReachable(r) {
+  const F = finLevel(r);
+  if (!F || !hasCards(r, F) || r.level >= F) return false;
+  for (let x = r.level + 1; x < F; x++) if (hasCards(r, x)) return false;
+  return true;
+}
+function lastNormal(r) { const F = finLevel(r); for (let x = F - 1; x >= 1; x--) if (hasCards(r, x)) return x; return 1; }
+function enterFinLevel(r, F) {
+  r.level = F; startFinale(r);
+  notice(r, `Finale-Level: ${lvName(r, F)}`);
+}
+// Finale per Knopf oder nach X Runden: wenn moeglich ins Finale-Level, sonst normales Finale
+function goFinale(r) {
+  const F = finLevel(r);
+  if (F && finReachable(r) && F <= cap(r)) {
+    if (F >= r.settings.gate && !r.confirmed.has(F)) return startVote(r, F);
+    return enterFinLevel(r, F);
+  }
+  startFinale(r);
+}
+
 function requestLevel(r, L) {
   if (r.vote || L === r.level || L < 1 || L > TOT(r)) return;
   if (!hasCards(r, L)) return notice(r, `Level ${L} hat noch keine Karten`);
+  if (isFin(r, L)) {
+    if (!finReachable(r)) return notice(r, `Das Finale-Level kommt erst nach Level ${lastNormal(r)}.`);
+    if (L > cap(r)) return notice(r, `Das Finale-Level ist nicht freigegeben`);
+    if (L >= r.settings.gate && !r.confirmed.has(L)) return startVote(r, L);
+    return enterFinLevel(r, L);
+  }
   if (L < r.level) { r.level = L; return notice(r, `Zurück auf Level ${L}: ${lvName(r, L)}`); }
   if (L > cap(r)) return notice(r, `Level ${L} ist nicht freigegeben`);
   if (L >= r.settings.gate && !r.confirmed.has(L)) return startVote(r, L);
@@ -151,12 +196,17 @@ function requestLevel(r, L) {
 
 function startVote(r, L) {
   const ids = new Set(playing(r).map(p => p.id));
-  r.vote = { level: L, ids, yes: new Set(), timer: setTimeout(() => { resolveVote(r, false); push(r); }, VOTE_MS) };
-  notice(r, `Abstimmung: Level ${L} · ${lvName(r, L)}`);
+  r.vote = { level: L, fin: isFin(r, L), ids, yes: new Set(), timer: setTimeout(() => { resolveVote(r, false); push(r); }, VOTE_MS) };
+  notice(r, r.vote.fin ? `Abstimmung: Finale-Level · ${lvName(r, L)}` : `Abstimmung: Level ${L} · ${lvName(r, L)}`);
 }
 function resolveVote(r, ok) {
   const v = r.vote; if (!v) return;
   clearVote(r);
+  if (v.fin) {
+    if (ok && cap(r) >= v.level) { r.confirmed.add(v.level); enterFinLevel(r, v.level); notice(r, `Alle sind dabei – Finale-Level: ${lvName(r, v.level)}`); }
+    else { startFinale(r); notice(r, 'Das Finale-Level wird nicht freigegeben – es gibt das normale Finale.'); }
+    return;
+  }
   if (ok && cap(r) >= v.level) {
     r.confirmed.add(v.level); r.level = v.level;
     notice(r, `Alle sind dabei – Level ${v.level}: ${lvName(r, v.level)}`);
@@ -171,7 +221,8 @@ function checkVote(r) {
 // ---------- Finale ----------
 function pickFinale(r, avoid) {
   const top = Math.min(r.level, cap(r));
-  const all = FINALE.concat(r.finale).filter(f => f.lv <= top);
+  const all = isFin(r, r.level) && r.level <= cap(r) ? finCards(r, r.level)
+    : FINALE.concat(r.finale).filter(f => f.lv <= top && !isFin(r, f.lv));
   if (!all.length) return { lv: 1, text: 'Danke fürs Mitspielen!' };
   const best = Math.max(...all.map(f => f.lv));
   let c = all.filter(f => f.lv === best && f.text !== avoid);
@@ -249,7 +300,7 @@ function advance(r) {
   if (i >= 0 && ni === 0) {
     r.round++;
     const s = r.settings;
-    if (s.finaleAfter > 0 && r.round > s.finaleAfter) return startFinale(r);
+    if (s.finaleAfter > 0 && r.round > s.finaleAfter) return goFinale(r);
     if (s.every > 0 && (r.round - 1) % s.every === 0) {
       const top = s.autoX ? TOT(r) : BASE.length;
       let L = r.level + 1;
@@ -297,7 +348,7 @@ function view(r, me) {
     code: r.code, phase: r.phase, end: r.end, hostId: r.hostId,
     me: { id: me.id, host, name: me.name, limit: me.limit, ready: me.ready, plays: me.plays, j: me.j },
     settings: r.settings,
-    levels: M.map((l, i) => ({ ...l, cards: pool(r, i + 1, 't').length + pool(r, i + 1, 'd').length })),
+    levels: M.map((l, i) => ({ ...l, cards: l.fin ? finCards(r, i + 1).length : pool(r, i + 1, 't').length + pool(r, i + 1, 'd').length })),
     players: r.order.map(id => byId(r, id)).filter(Boolean).map(p => ({ id: p.id, name: p.name, ready: p.ready, plays: p.plays, online: p.conns > 0, j: p.j })),
     turnId: r.turnId, round: r.round, level: r.level,
     cap: r.phase === 'game' ? cap(r) : null, confirmed: [...r.confirmed],
@@ -353,6 +404,7 @@ function act(r, p, b) {
   switch (a) {
     case 'settings':
       s.start = int(b.start ?? s.start, 1, TOT(r), 1);
+      if (isFin(r, s.start)) s.start = Math.max(1, s.start - 1);
       s.every = int(b.every ?? s.every, 0, 4, 2);
       s.gate = int(b.gate ?? s.gate, 2, TOT(r) + 1, 4);
       s.jokers = int(b.jokers ?? s.jokers, 0, 9, 3);
@@ -374,7 +426,7 @@ function act(r, p, b) {
       if (res.err) return res.err;
       r.importText = text; r.extra = res.extra; r.custom = res.custom; r.finale = res.finale;
       r.players.forEach(q => { if (q.limit > TOT(r)) { q.limit = TOT(r); } q.ready = q.ready && q.limit > 0; });
-      s.start = Math.min(s.start, TOT(r)); s.gate = Math.min(s.gate, TOT(r) + 1);
+      s.start = Math.min(s.start, TOT(r)); if (isFin(r, s.start)) s.start = Math.max(1, s.start - 1); s.gate = Math.min(s.gate, TOT(r) + 1);
       notice(r, `Übernommen: ${res.extra.length} eigene Level, ${res.custom.length} Karten, ${res.finale.length} Finale-Karten. Bitte Grenzen prüfen.`);
       return;
     }
@@ -391,7 +443,7 @@ function act(r, p, b) {
       if (r.phase === 'finale') endGame(r, 'Finale geschafft – danke fürs Mitspielen!');
       else if (G) endGame(r, 'Der Master hat das Spiel beendet.');
       return;
-    case 'finale': if (!G) return; startFinale(r); return;
+    case 'finale': if (!G || r.vote) return; goFinale(r); return;
     case 'refinale': if (r.phase !== 'finale') return; r.fin = pickFinale(r, r.fin && r.fin.text); notice(r, 'Neue Finale-Karte.'); return;
     case 'lobby':
       if (r.phase !== 'ended') return;
@@ -453,7 +505,7 @@ const server = http.createServer(async (req, res) => {
       if (!a || a.p.id !== a.r.hostId) return json(res, 404, { err: 'Nur der Master kann exportieren.' });
       const r = a.r, all = u.searchParams.get('alle') === '1', typ = t => (t === 't' ? 'W' : 'P');
       const out = { format: 'wop-karten', version: 1, erstellt: new Date().toISOString(),
-        levels: r.extra.map((x, i) => ({ nr: BASE.length + i + 1, name: x.n, farbe: x.c })), karten: [], finale: [] };
+        levels: r.extra.map((x, i) => ({ nr: BASE.length + i + 1, name: x.n, farbe: x.c, ...(x.fin ? { finale: true } : {}) })), karten: [], finale: [] };
       if (all) BASE.forEach((l, i) => ['t', 'd'].forEach(t => l[t].forEach(text => out.karten.push({ level: i + 1, typ: typ(t), text }))));
       r.custom.forEach(c => out.karten.push({ level: c.lv, typ: typ(c.type), text: c.text }));
       if (all) FINALE.forEach(f => out.finale.push({ level: f.lv, text: f.text }));
